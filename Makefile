@@ -360,6 +360,6 @@ clean:
 	rm -f $(PSBC) $(PSBC_OBJS) $(GENERATED_SRCS)
 
 install:
-	install -m 644 $(PSBC) $(DESTDIR)$(BINDIR)
+	install -m 755 $(PSBC) $(DESTDIR)$(BINDIR)
 
 .PHONY: clean default install
