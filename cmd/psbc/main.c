@@ -248,8 +248,7 @@ static void buildsb(
 	    .vermajor = 7,
 	    .verminor = 2,
 	    .type = gnmshtype(ctx->stage),
-	    .headersizedwords =
-		(sizeof(GnmShaderFileHeader) + shspecificsize) / 4,
+	    .headersizedwords = shspecificsize / 4,
 	    .targetgpumodes =
 		ctx->neo ? GNM_TARGETGPUMODE_NEO : GNM_TARGETGPUMODE_BASE,
 	};
@@ -270,7 +269,8 @@ static void buildsb(
 		const GnmVsShader vsh = {
 		    .common =
 			{
-			    .shadersize = shspecificsize + codesize,
+			    .shadersize = headershsize(ctx->stage) + codesize -
+					  sizeof(GnmShaderCommonData) - 4,
 			    .numinputusageslots = numinputslots,
 			},
 		    .registers =
@@ -348,7 +348,8 @@ static void buildsb(
 		const GnmPsShader psh = {
 		    .common =
 			{
-			    .shadersize = shspecificsize + codesize,
+			    .shadersize = headershsize(ctx->stage) + codesize -
+					  sizeof(GnmShaderCommonData) - 4,
 			    .numinputusageslots = numinputslots,
 			},
 		    .registers =
@@ -399,8 +400,7 @@ static void buildsb(
 		const GnmInputUsageSlot s = {
 		    .usagetype = GNM_SHINPUTUSAGE_SUBPTR_FETCHSHADER,
 		    .startregister =
-			ctx->rargs->ac
-			    .args[ctx->rargs->prolog_inputs.arg_index]
+			ctx->rargs->ac.args[ctx->rargs->prolog_inputs.arg_index]
 			    .offset,
 		};
 		fwrite(&s, 1, sizeof(s), h);
@@ -415,7 +415,7 @@ static void buildsb(
 		};
 		fwrite(&s, 1, sizeof(s), h);
 	}
-	// TODO: make non-indirect descritor sets work?
+	// TODO: make non-indirect descriptor sets work?
 	if (ctx->rargs->descriptor_sets[0].used) {
 		const GnmInputUsageSlot s = {
 		    .usagetype = GNM_SHINPUTUSAGE_PTR_INDIRECTRESOURCETABLE,
@@ -484,6 +484,7 @@ static void buildsb(
 	// prepend vertex shaders that use vertex input with essentialy is a
 	// jump instruction to a fetch "shader"
 	// TODO: add option to disable this
+	// TODO: mesa mentions a prolog, is that equivalent to a fetch shader?
 	if (ctx->nir->info.stage == MESA_SHADER_VERTEX &&
 	    ctx->acinfo->vs.has_prolog) {
 		// s_swappc_b64 s[0:1], s[0:1]
