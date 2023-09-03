@@ -447,8 +447,11 @@ static void buildsb(
 		for (uint32_t i = 0;
 		     i < util_bitcount64(ctx->nir->info.outputs_written);
 		     i += 1) {
+			// VS exports/PS inputs semantic index seems to start at 15.
+			// this is to be compatible with official SDK shaders
+			// TODO: make sure this is the case
 			const GnmVertexExportSemantic out = {
-			    .semantic = i,  // TODO: what should this be?
+			    .semantic = 15 + i,
 			    .outindex = i,
 			    .exportf16 = 0,
 			};
@@ -458,8 +461,11 @@ static void buildsb(
 	case MESA_SHADER_FRAGMENT:
 		for (uint32_t i = 0;
 		     i < util_bitcount64(ctx->nir->info.inputs_read); i += 1) {
+			// VS exports/PS inputs semantic index seems to start at 15.
+			// this is to be compatible with official SDK shaders
+			// TODO: make sure this is the case
 			const GnmPixelInputSemantic input = {
-			    .semantic = i,
+			    .semantic = 15 + i,
 			    // TODO: do other values need to be filled?
 			};
 			fwrite(&input, 1, sizeof(input), h);
