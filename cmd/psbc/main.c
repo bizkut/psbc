@@ -415,7 +415,7 @@ static void buildsb(
 		};
 		fwrite(&s, 1, sizeof(s), h);
 	}
-	// TODO: make non-indirect descriptor sets work?
+	// TODO: have this work with multiple sets
 	if (ctx->rargs->descriptor_sets[0].used) {
 		const GnmInputUsageSlot s = {
 		    .usagetype = GNM_SHINPUTUSAGE_PTR_INDIRECTRESOURCETABLE,

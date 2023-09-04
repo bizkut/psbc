@@ -86,14 +86,19 @@ static void
 add_descriptor_set(struct radv_shader_args *args, enum ac_arg_type type, struct ac_arg *arg,
                    uint32_t set)
 {
+   // HACK: this tells ACO the descriptor set is 1 DWORD long when it's actually 2.
+   // without this it won't compile the shader
    ac_add_arg(&args->ac, AC_ARG_SGPR, 1, type, arg);
+   // HACK: this is also needed for the compiler to work without modifications.
+   // it just reserves the other 32 bits of a descriptor set (which is a pointer, 64 bits)
+   ac_add_arg(&args->ac, AC_ARG_SGPR, 1, type, NULL);
 
    struct radv_userdata_info *ud_info = &args->user_sgprs_locs.descriptor_sets[set];
    ud_info->sgpr_idx = args->num_user_sgprs;
-   ud_info->num_sgprs = 1;
+   ud_info->num_sgprs = 2;
 
    args->user_sgprs_locs.descriptor_sets_enabled |= 1u << set;
-   args->num_user_sgprs++;
+   args->num_user_sgprs += 2;
 }
 
 static void
@@ -112,7 +117,7 @@ declare_global_input_sgprs(const struct radv_shader_info *info,
             add_descriptor_set(args, AC_ARG_CONST_PTR, &args->descriptor_sets[i], i);
          }
       } else {
-         add_ud_arg(args, 2, AC_ARG_CONST_PTR_PTR, &args->descriptor_sets[0],
+         add_ud_arg(args, 2, AC_ARG_CONST_DESC_PTR, &args->descriptor_sets[0],
                     AC_UD_INDIRECT_DESCRIPTOR_SETS);
       }
 
@@ -345,7 +350,7 @@ void
 radv_declare_rt_shader_args(enum amd_gfx_level gfx_level, struct radv_shader_args *args)
 {
    add_ud_arg(args, 2, AC_ARG_CONST_PTR, &args->ac.rt_shader_pc, AC_UD_SCRATCH_RING_OFFSETS);
-   add_ud_arg(args, 1, AC_ARG_CONST_PTR_PTR, &args->descriptor_sets[0],
+   add_ud_arg(args, 2, AC_ARG_CONST_PTR_PTR, &args->descriptor_sets[0],
               AC_UD_INDIRECT_DESCRIPTOR_SETS);
    ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_CONST_PTR, &args->ac.push_constants);
    ac_add_arg(&args->ac, AC_ARG_SGPR, 2, AC_ARG_CONST_DESC_PTR, &args->ac.sbt_descriptors);
@@ -357,6 +362,16 @@ radv_declare_rt_shader_args(enum amd_gfx_level gfx_level, struct radv_shader_arg
 
    ac_add_arg(&args->ac, AC_ARG_VGPR, 3, AC_ARG_INT, &args->ac.ray_launch_id);
    ac_add_arg(&args->ac, AC_ARG_VGPR, 1, AC_ARG_INT, &args->ac.rt_dynamic_callable_stack_base);
+}
+
+static inline void
+declare_ring_offsets(gl_shader_stage stage, struct radv_shader_args *args)
+{
+   add_ud_arg(args, 2, AC_ARG_CONST_DESC_PTR, &args->ac.ring_offsets, AC_UD_SCRATCH_RING_OFFSETS);
+   if (stage == MESA_SHADER_TASK) {
+      add_ud_arg(args, 2, AC_ARG_CONST_DESC_PTR, &args->task_ring_offsets,
+                 AC_UD_CS_TASK_RING_OFFSETS);
+   }
 }
 
 static void
@@ -388,14 +403,11 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
    if (previous_stage != MESA_SHADER_NONE)
       args->num_user_sgprs = 0;
 
-   /* To ensure prologs match the main VS, VS specific input SGPRs have to be placed before other
-    * sgprs.
-    */
-
    switch (stage) {
    case MESA_SHADER_COMPUTE:
    case MESA_SHADER_TASK:
       declare_global_input_sgprs(info, user_sgpr_info, args);
+      declare_ring_offsets(stage, args);
 
       if (info->cs.uses_grid_size) {
          if (args->load_grid_size_from_user_sgpr)
@@ -446,9 +458,13 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
       /* NGG is handled by the GS case */
       assert(!info->is_ngg);
 
+      /* To ensure prologs match the main VS, VS specific input SGPRs have to be placed before other
+       * sgprs.
+      */
       declare_vs_specific_input_sgprs(info, args, stage, previous_stage);
 
       declare_global_input_sgprs(info, user_sgpr_info, args);
+      declare_ring_offsets(stage, args);
 
       if (needs_view_index) {
          add_ud_arg(args, 1, AC_ARG_INT, &args->ac.view_index, AC_UD_VIEW_INDEX);
@@ -491,6 +507,7 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
          declare_vs_specific_input_sgprs(info, args, stage, previous_stage);
 
          declare_global_input_sgprs(info, user_sgpr_info, args);
+         declare_ring_offsets(stage, args);
 
          if (needs_view_index) {
             add_ud_arg(args, 1, AC_ARG_INT, &args->ac.view_index, AC_UD_VIEW_INDEX);
@@ -525,6 +542,7 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
       assert(!info->is_ngg);
 
       declare_global_input_sgprs(info, user_sgpr_info, args);
+      declare_ring_offsets(stage, args);
 
       if (needs_view_index)
          add_ud_arg(args, 1, AC_ARG_INT, &args->ac.view_index, AC_UD_VIEW_INDEX);
@@ -572,6 +590,7 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
          }
 
          declare_global_input_sgprs(info, user_sgpr_info, args);
+         declare_ring_offsets(stage, args);
 
          if (needs_view_index) {
             add_ud_arg(args, 1, AC_ARG_INT, &args->ac.view_index, AC_UD_VIEW_INDEX);
@@ -607,6 +626,7 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
          }
       } else {
          declare_global_input_sgprs(info, user_sgpr_info, args);
+         declare_ring_offsets(stage, args);
 
          if (needs_view_index) {
             add_ud_arg(args, 1, AC_ARG_INT, &args->ac.view_index, AC_UD_VIEW_INDEX);
@@ -633,6 +653,7 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
       break;
    case MESA_SHADER_FRAGMENT:
       declare_global_input_sgprs(info, user_sgpr_info, args);
+      declare_ring_offsets(stage, args);
 
       if (info->ps.has_epilog) {
          add_ud_arg(args, 1, AC_ARG_INT, &args->ps_epilog_pc, AC_UD_PS_EPILOG_PC);
@@ -652,15 +673,6 @@ declare_shader_args(enum amd_gfx_level gfx_level, const struct radv_shader_info 
    default:
       unreachable("Shader stage not implemented");
    }
-
-   /* add these arguments later so others like fetch shader that must be indexed at 0 can be so */
-   add_ud_arg(args, 2, AC_ARG_CONST_DESC_PTR, &args->ac.ring_offsets, AC_UD_SCRATCH_RING_OFFSETS);
-   if (stage == MESA_SHADER_TASK) {
-      add_ud_arg(args, 2, AC_ARG_CONST_DESC_PTR, &args->task_ring_offsets,
-                 AC_UD_CS_TASK_RING_OFFSETS);
-   }
-
-
 }
 
 void
