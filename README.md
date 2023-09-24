@@ -4,10 +4,10 @@ psbc is a SPIRV shader to PlayStation's Shader Binary compiler.
 
 It's built on top of Mesa's NIR and ACO compilers.
 
-**NOTE:** this has only been tested on a couple shaders so far, under a base PS4. Bugs are sure to be found within.
+**NOTES:**
 
-**Some notes:**
-
+- This has only been tested on a couple shaders so far, under a base PS4. Bugs are sure to be found within.
+- Only Vertex and Pixel (Fragment) shaders are supported
 - Vulkan descriptor sets work here by putting every set resource in a separate resource table
 - Not all Shader Binary metadata is filled
 - The resource table index generated in Shader Binary may be incorrect for some reason
