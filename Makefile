@@ -306,6 +306,7 @@ PSB_SRCS_CPP = \
 	src/util/u_qsort.cpp
 
 PSBC_SRCS = \
+	cmd/psbc/crc32_sb.c \
 	cmd/psbc/main.c
 PSBC_OBJS = $(PSBC_SRCS:%.c=%.o) $(PSB_SRCS_C:%.c=%.o) $(PSB_SRCS_CPP:%.cpp=%.o)
 PSBC = psbc

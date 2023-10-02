@@ -29,7 +29,7 @@ You need the following to build:
 - A C++17 compiler
 - GNU Make
 - Python 3 with py3-mako package
-- [libgnm](https://gitgud.io/glue_sniffer_420/libgnm)'s headers (library code isn't actually needed)
+- [libgnm](https://gitgud.io/gluesniffer/libgnm)'s headers (library code isn't actually needed)
 
 ## License
 

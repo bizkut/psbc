@@ -10,6 +10,8 @@
 #include "radv_aco_shader_info.h"
 #include "radv_private.h"
 
+#include "crc32_sb.h"
+
 static const char* VERSION_STR = "0.0.1";
 
 typedef struct {
@@ -157,6 +159,20 @@ static inline uint32_t headershsize(gl_shader_stage s) {
 	}
 }
 
+static inline uint32_t hashsb(
+    const void* code, uint32_t codesize, const GnmShaderBinaryInfo* sb
+) {
+	static const uint8_t padbytes[8] = {0};
+	const uint32_t numpadbytes =
+	    (sb->length & 0x7) ? 8 - (sb->length & 0x7) : 0;
+	assert(numpadbytes <= sizeof(padbytes));
+
+	uint32_t hash = crc32_sb(code, codesize, crc32_sb_begin());
+	hash = crc32_sb(padbytes, numpadbytes, hash);
+	hash = crc32_sb(sb, sizeof(*sb) - sizeof(sb->crc32), hash);
+	return crc32_sb_end(hash);
+}
+
 typedef struct {
 	const char* outpath;
 	const struct nir_shader* nir;
@@ -182,25 +198,32 @@ static void buildsb(
 	    ctx->gfx_level, ctx->rinfo, ctx->rargs, ctx->stage, &realcfg
 	);
 
-	const size_t origcodesize = code_dw * sizeof(uint32_t);
-
-	if (ctx->nir->info.stage == MESA_SHADER_VERTEX &&
-	    ctx->acinfo->vs.has_prolog) {
-		code_dw += 1;
-	}
-
 	FILE* h = fopen(ctx->outpath, "w");
 	if (!h) {
 		fatalf("Failed to open output file with %s", strerror(errno));
 	}
 
-	size_t codesize = origcodesize;
-	uint32_t shspecificsize = headershsize(ctx->stage);
-
+	uint32_t codesize = code_dw * sizeof(uint32_t);
 	if (ctx->nir->info.stage == MESA_SHADER_VERTEX &&
 	    ctx->acinfo->vs.has_prolog) {
 		codesize += sizeof(uint32_t);
 	}
+
+	uint32_t* newcode = malloc(codesize);
+	uint32_t* nextcode = newcode;
+
+	// prepend vertex shaders that use vertex input with essentialy is a
+	// jump instruction to a fetch "shader"
+	// TODO: add option to disable this
+	// TODO: mesa mentions a prolog, is that equivalent to a fetch shader?
+	if (ctx->nir->info.stage == MESA_SHADER_VERTEX &&
+	    ctx->acinfo->vs.has_prolog) {
+		// s_swappc_b64 s[0:1], s[0:1]
+		newcode[0] = 0xbe802100;
+		nextcode += 1;
+	}
+
+	memcpy(nextcode, code, code_dw * sizeof(uint32_t));
 
 	uint32_t numinputslots = 0;
 	if (ctx->rargs->prolog_inputs.used) {
@@ -213,6 +236,7 @@ static void buildsb(
 		numinputslots += 1;
 	}
 
+	uint32_t shspecificsize = headershsize(ctx->stage);
 	shspecificsize += numinputslots * sizeof(GnmInputUsageSlot);
 
 	switch (ctx->stage) {
@@ -488,31 +512,24 @@ static void buildsb(
 		fwrite(&val, 1, sizeof(val), h);
 	}
 
-	// prepend vertex shaders that use vertex input with essentialy is a
-	// jump instruction to a fetch "shader"
-	// TODO: add option to disable this
-	// TODO: mesa mentions a prolog, is that equivalent to a fetch shader?
-	if (ctx->nir->info.stage == MESA_SHADER_VERTEX &&
-	    ctx->acinfo->vs.has_prolog) {
-		// s_swappc_b64 s[0:1], s[0:1]
-		const uint32_t swappc = 0xbe802100;
-		fwrite(&swappc, 1, sizeof(swappc), h);
-	}
+	// shader code
+	fwrite(newcode, 1, codesize, h);
 
-	fwrite(code, 1, origcodesize, h);
-
-	const GnmShaderBinaryInfo bininfo = {
+	GnmShaderBinaryInfo bininfo = {
 	    .signature = GNM_SHADER_BINARY_INFO_MAGIC,
 	    .version = 7,
+
 	    .ispsslcg = 1,
 	    .type = shbintype(ctx->stage),
 	    .length = codesize,
 	};
+	bininfo.crc32 = hashsb(newcode, codesize, &bininfo);
 	fwrite(&bininfo, 1, sizeof(bininfo), h);
 
 	const PsslBinaryParamInfo paraminfo = {0};
 	fwrite(&paraminfo, 1, sizeof(paraminfo), h);
 
+	free(newcode);
 	fclose(h);
 }
 
