@@ -194,8 +194,13 @@ static void buildsb(
 		fatalf("Failed to open output file with %s", strerror(errno));
 	}
 
-	const size_t codesize = code_dw * sizeof(uint32_t);
+	size_t codesize = origcodesize;
 	uint32_t shspecificsize = headershsize(ctx->stage);
+
+	if (ctx->nir->info.stage == MESA_SHADER_VERTEX &&
+	    ctx->acinfo->vs.has_prolog) {
+		codesize += sizeof(uint32_t);
+	}
 
 	uint32_t numinputslots = 0;
 	if (ctx->rargs->prolog_inputs.used) {
@@ -269,8 +274,8 @@ static void buildsb(
 		const GnmVsShader vsh = {
 		    .common =
 			{
-			    .shadersize = headershsize(ctx->stage) + codesize -
-					  sizeof(GnmShaderCommonData) - 4,
+			    .shadersize =
+				codesize + sizeof(GnmShaderBinaryInfo),
 			    .numinputusageslots = numinputslots,
 			},
 		    .registers =
@@ -348,8 +353,8 @@ static void buildsb(
 		const GnmPsShader psh = {
 		    .common =
 			{
-			    .shadersize = headershsize(ctx->stage) + codesize -
-					  sizeof(GnmShaderCommonData) - 4,
+			    .shadersize =
+				codesize + sizeof(GnmShaderBinaryInfo),
 			    .numinputusageslots = numinputslots,
 			},
 		    .registers =
@@ -447,8 +452,9 @@ static void buildsb(
 		for (uint32_t i = 0;
 		     i < util_bitcount64(ctx->nir->info.outputs_written);
 		     i += 1) {
-			// VS exports/PS inputs semantic index seems to start at 15.
-			// this is to be compatible with official SDK shaders
+			// VS exports/PS inputs semantic index seems to start
+			// at 15. this is to be compatible with official SDK
+			// shaders
 			// TODO: make sure this is the case
 			const GnmVertexExportSemantic out = {
 			    .semantic = 15 + i,
@@ -461,8 +467,9 @@ static void buildsb(
 	case MESA_SHADER_FRAGMENT:
 		for (uint32_t i = 0;
 		     i < util_bitcount64(ctx->nir->info.inputs_read); i += 1) {
-			// VS exports/PS inputs semantic index seems to start at 15.
-			// this is to be compatible with official SDK shaders
+			// VS exports/PS inputs semantic index seems to start
+			// at 15. this is to be compatible with official SDK
+			// shaders
 			// TODO: make sure this is the case
 			const GnmPixelInputSemantic input = {
 			    .semantic = 15 + i,
