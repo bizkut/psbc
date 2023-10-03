@@ -239,15 +239,17 @@ static void buildsb(
 	uint32_t shspecificsize = headershsize(ctx->stage);
 	shspecificsize += numinputslots * sizeof(GnmInputUsageSlot);
 
+	// exclude position as it doesn't count as an export semantic in PSB
+	const uint32_t outputswritten =
+	    util_bitcount64(ctx->nir->info.outputs_written & ~VARYING_BIT_POS);
+
 	switch (ctx->stage) {
-	case MESA_SHADER_VERTEX: {
+	case MESA_SHADER_VERTEX:
 		shspecificsize += util_bitcount64(ctx->nir->info.inputs_read) *
 				  sizeof(GnmVertexInputSemantic);
 		shspecificsize +=
-		    util_bitcount64(ctx->nir->info.outputs_written) *
-		    sizeof(GnmVertexExportSemantic);
+		    outputswritten * sizeof(GnmVertexExportSemantic);
 		break;
-	}
 	case MESA_SHADER_FRAGMENT:
 		shspecificsize += util_bitcount64(ctx->nir->info.inputs_read) *
 				  sizeof(GnmPixelInputSemantic);
@@ -362,9 +364,7 @@ static void buildsb(
 			util_bitcount64(ctx->nir->info.inputs_read),
 		    // exclude position as it doesn't count as an export
 		    // semantic in PSSL
-		    .numexportsemantics = util_bitcount64(
-			ctx->nir->info.outputs_written & ~VARYING_BIT_POS
-		    ),
+		    .numexportsemantics = outputswritten,
 		};
 		fwrite(&vsh, 1, sizeof(vsh), h);
 		break;
@@ -473,9 +473,7 @@ static void buildsb(
 			};
 			fwrite(&input, 1, sizeof(input), h);
 		}
-		for (uint32_t i = 0;
-		     i < util_bitcount64(ctx->nir->info.outputs_written);
-		     i += 1) {
+		for (uint32_t i = 0; i < outputswritten; i += 1) {
 			// VS exports/PS inputs semantic index seems to start
 			// at 15. this is to be compatible with official SDK
 			// shaders
