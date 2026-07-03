@@ -45,7 +45,7 @@ opt_shrink_vectors_image_store(nir_builder *b, nir_intrinsic_instr *instr)
       return false;
 
    unsigned components = util_format_get_nr_components(format);
-   if (components >= instr->num_components)
+   if (components == 0 || components >= instr->num_components)
       return false;
 
    nir_ssa_def *data = nir_trim_vector(b, instr->src[3].ssa, components);

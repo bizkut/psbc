@@ -448,6 +448,9 @@ layout_add_resource(apply_layout_state *state, nir_deref_instr *deref, enum ac_d
    unsigned desc_set = var->data.descriptor_set;
    unsigned desc_size = get_desc_size(desc_type);
 
+   if (find_layout_entry(state, var->index, desc_set, desc_type))
+      return;
+
    // TODO: the entries array dimension is arbitrary, expand it if needed.
    // or better, just make it a dynamic array
    assert(state->layout_info.num_entries < ARRAY_SIZE(state->layout_info.entries));
@@ -506,6 +509,45 @@ layout_process_tex(apply_layout_state *state, nir_tex_instr *tex)
    }
 }
 
+static void
+layout_process_image_intrin(apply_layout_state *state, nir_intrinsic_instr *intrin)
+{
+   switch (intrin->intrinsic) {
+   case nir_intrinsic_image_deref_load:
+   case nir_intrinsic_image_deref_sparse_load:
+   case nir_intrinsic_image_deref_store:
+   case nir_intrinsic_image_deref_atomic_add:
+   case nir_intrinsic_image_deref_atomic_imin:
+   case nir_intrinsic_image_deref_atomic_umin:
+   case nir_intrinsic_image_deref_atomic_fmin:
+   case nir_intrinsic_image_deref_atomic_imax:
+   case nir_intrinsic_image_deref_atomic_umax:
+   case nir_intrinsic_image_deref_atomic_fmax:
+   case nir_intrinsic_image_deref_atomic_and:
+   case nir_intrinsic_image_deref_atomic_or:
+   case nir_intrinsic_image_deref_atomic_xor:
+   case nir_intrinsic_image_deref_atomic_exchange:
+   case nir_intrinsic_image_deref_atomic_comp_swap:
+   case nir_intrinsic_image_deref_atomic_fadd:
+   case nir_intrinsic_image_deref_atomic_inc_wrap:
+   case nir_intrinsic_image_deref_atomic_dec_wrap:
+   case nir_intrinsic_image_deref_size:
+   case nir_intrinsic_image_deref_samples:
+   case nir_intrinsic_image_deref_descriptor_amd:
+      break;
+   default:
+      return;
+   }
+
+   nir_deref_instr *deref = nir_src_as_deref(intrin->src[0]);
+   if (!deref)
+      return;
+
+   const enum glsl_sampler_dim dim = glsl_get_sampler_dim(deref->type);
+   layout_add_resource(state, deref,
+                       dim == GLSL_SAMPLER_DIM_BUF ? AC_DESC_BUFFER : AC_DESC_IMAGE);
+}
+
 void
 radv_nir_apply_pipeline_layout(nir_shader *shader,
                                enum amd_gfx_level gfx_level,
@@ -531,6 +573,8 @@ radv_nir_apply_pipeline_layout(nir_shader *shader,
          nir_foreach_instr_safe (instr, block) {
             if (instr->type == nir_instr_type_tex) {
                layout_process_tex(&state, nir_instr_as_tex(instr));
+            } else if (instr->type == nir_instr_type_intrinsic) {
+               layout_process_image_intrin(&state, nir_instr_as_intrinsic(instr));
 	    }
          }
       }
