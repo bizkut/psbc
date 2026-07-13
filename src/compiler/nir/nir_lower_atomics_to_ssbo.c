@@ -25,6 +25,7 @@
  */
 
 #include "nir.h"
+#include <stdio.h>
 #include "nir_builder.h"
 
 /*
@@ -278,4 +279,3 @@ nir_lower_atomics_to_ssbo(nir_shader *shader, unsigned offset_align_state)
 
    return progress;
 }
-

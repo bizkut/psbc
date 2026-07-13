@@ -246,6 +246,7 @@ PSB_SRCS_C = \
 	src/compiler/spirv/vtn_subgroup.c \
 	src/compiler/spirv/vtn_variables.c \
 	src/compiler/shader_enums.c \
+	src/c11/impl/threads_posix.c \
 	src/util/sha1/sha1.c \
 	src/util/format/u_format.c \
 	src/util/format/u_format_table.c \
